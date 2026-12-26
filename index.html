@@ -41,6 +41,18 @@ h2{font-size:clamp(36px,5vw,56px);margin:72px 0 20px}
 .filters{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:32px}.filters button{border:1px solid var(--line);background:none;border-radius:99px;padding:8px 18px}.filters button[aria-pressed=true]{background:#000;border-color:#000;color:#fff}
 .product-card[hidden]{display:none}.cart h2{font-size:26px}body{overflow-x:clip}
 @media(max-width:560px){.intro{padding:72px 5% 80px}}
+
+.checkout-modal{position:fixed;inset:0;background:#0009;z-index:20;display:none;align-items:center;justify-content:center;padding:18px;overflow-y:auto}
+.checkout-modal.show{display:flex}
+.checkout-card{width:min(480px,100%);max-height:calc(100vh - 36px);overflow:auto;background:var(--bg);padding:26px}
+.checkout-card h2{font-size:28px;margin:0}
+.checkout-note{color:var(--muted);margin:12px 0 20px}
+#checkoutForm{display:grid;gap:8px}
+#checkoutForm label{font-weight:600;margin-top:8px}
+#checkoutForm input,#checkoutForm textarea,#checkoutForm select{width:100%;font:inherit;padding:12px;border:1px solid var(--line);background:#fffefa;color:var(--ink);border-radius:0}
+#checkoutForm input:focus,#checkoutForm textarea:focus,#checkoutForm select:focus{outline:2px solid #777;outline-offset:1px}
+.checkout-submit{width:100%;margin-top:14px}
+.catalog-link{display:block;text-align:center;text-decoration:underline;margin-top:16px}
 </style>
 </head>
 <body>
@@ -112,6 +124,27 @@ Promise.race([document.fonts.load('500 100px "Bodoni Moda"'),new Promise(r=>setT
 <footer id="contact">Colombo, Sri Lanka<br><a href="mailto:hello@onyxclothing.example">hello@onyxclothing.example</a><br>© 2026 ONYX Clothing</footer>
 <div class="overlay" id="overlay"></div>
 <aside class="cart" id="cartPanel" aria-label="Shopping bag"><div class="row"><h2 style="margin:0">Your bag</h2><button class="link" id="cartClose">Close</button></div><div class="items" id="items"></div><div class="row total"><span>Subtotal</span><span id="total"></span></div><button class="btn" id="checkout">Continue to checkout</button></aside>
+<div class="checkout-modal" id="checkoutModal" aria-hidden="true">
+  <div class="checkout-card" role="dialog" aria-modal="true" aria-labelledby="checkoutTitle">
+    <div class="row"><h2 id="checkoutTitle" style="margin:0">Checkout details</h2><button class="link" type="button" id="checkoutClose">Close</button></div>
+    <p class="checkout-note">Enter your delivery details. Your order will be sent to ONYX CLOTHING through WhatsApp.</p>
+    <form id="checkoutForm">
+      <label for="customerName">Full name</label>
+      <input id="customerName" name="customerName" autocomplete="name" required maxlength="80" placeholder="Your full name">
+      <label for="customerPhone">Phone number</label>
+      <input id="customerPhone" name="customerPhone" type="tel" autocomplete="tel" required maxlength="20" placeholder="07X XXX XXXX">
+      <label for="customerAddress">Delivery address</label>
+      <textarea id="customerAddress" name="customerAddress" autocomplete="street-address" required maxlength="500" rows="3" placeholder="House number, street, city"></textarea>
+      <label for="paymentType">Payment method</label>
+      <select id="paymentType" name="paymentType" required>
+        <option value="Cash on Delivery">Cash on Delivery</option>
+        <option value="Bank Transfer">Bank Transfer</option>
+      </select>
+      <button class="btn checkout-submit" type="submit">Send order to WhatsApp</button>
+    </form>
+    <a class="catalog-link" href="https://wa.me/c/94761567755" target="_blank" rel="noopener">View ONYX WhatsApp catalogue</a>
+  </div>
+</div>
 <script>
 const $=id=>document.getElementById(id),cart=[];
 const toggle=o=>{$('cartPanel').classList.toggle('open',o);$('overlay').classList.toggle('show',o)};
@@ -123,7 +156,47 @@ function render(){
 document.querySelectorAll('.add').forEach(b=>b.onclick=()=>{const c=b.closest('.product-card');cart.push({name:c.dataset.name,price:+c.dataset.price,img:c.querySelector('img').src});render();toggle(true)});
 $('items').onclick=e=>{if(e.target.dataset.i){cart.splice(+e.target.dataset.i,1);render()}};
 $('cartOpen').onclick=()=>toggle(true);$('cartClose').onclick=$('overlay').onclick=()=>toggle(false);
-$('checkout').onclick=e=>e.target.textContent='Online checkout is not available yet';
+const checkoutModal=$('checkoutModal');
+function closeCheckout(){checkoutModal.classList.remove('show');checkoutModal.setAttribute('aria-hidden','true')}
+$('checkout').onclick=()=>{
+  if(!cart.length){$('checkout').textContent='Your bag is empty';setTimeout(()=>$('checkout').textContent='Continue to checkout',1800);return}
+  toggle(false);checkoutModal.classList.add('show');checkoutModal.setAttribute('aria-hidden','false');$('customerName').focus();
+};
+$('checkoutClose').onclick=closeCheckout;
+checkoutModal.addEventListener('click',e=>{if(e.target===checkoutModal)closeCheckout()});
+document.addEventListener('keydown',e=>{if(e.key==='Escape')closeCheckout()});
+$('checkoutForm').addEventListener('submit',e=>{
+  e.preventDefault();
+  if(!cart.length){closeCheckout();return}
+  const name=$('customerName').value.trim();
+  const phone=$('customerPhone').value.trim();
+  const address=$('customerAddress').value.trim();
+  const payment=$('paymentType').value;
+  if(!name||!phone||!address)return;
+  const counts=new Map();
+  cart.forEach(p=>counts.set(p.name,(counts.get(p.name)||0)+1));
+  const orderLines=[...counts.entries()].map(([product,qty])=>`- ${product} x ${qty}`).join('\\n');
+  const total=cart.reduce((sum,p)=>sum+p.price,0);
+  const message=[
+    'Hello ONYX CLOTHING! I would like to place an order.',
+    '',
+    'CUSTOMER DETAILS',
+    `Name: ${name}`,
+    `Phone: ${phone}`,
+    `Delivery address: ${address}`,
+    '',
+    'ORDER DETAILS',
+    orderLines,
+    `Total: Rs. ${total.toLocaleString('en-LK')}`,
+    `Payment method: ${payment}`,
+    '',
+    'Please confirm my order. Thank you!',
+    'Catalogue: https://wa.me/c/94761567755'
+  ].join('\\n');
+  const whatsappUrl='https://wa.me/94761567755?text='+encodeURIComponent(message);
+  window.open(whatsappUrl,'_blank','noopener');
+  closeCheckout();
+});
 render();
 </script>
 <script>
